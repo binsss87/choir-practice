@@ -1185,12 +1185,30 @@ function setGlobalTime(t){
 
 function prepareAudio(){
  if(audioUnlocked)return;
- const all=[...Object.values(songAudios),...Object.values(mobileMixAudios),...Object.values(mrAudios),...Object.values(mobileMrMixAudios)];
- all.forEach(a=>{
-   a.playsInline=true;
-   a.preload=isMobileAudioMode()?"metadata":"auto";
-   if(!isMobileAudioMode()){try{a.load()}catch(e){}}
- });
+
+ // PC에서는 모바일 전용 프리믹스 파일을 한꺼번에 불러오지 않는다.
+ // 실제 PC 재생에 쓰이는 기존 노래/MR 파일만 준비한다.
+ if(!isMobileAudioMode()){
+   const desktop=[...Object.values(songAudios),...Object.values(mrAudios)];
+   desktop.forEach(a=>{
+     a.playsInline=true;
+     a.preload="auto";
+     try{a.load()}catch(e){}
+   });
+
+   // 모바일 전용 파일은 PC에서 네트워크 요청조차 최소화한다.
+   [...Object.values(mobileMixAudios),...Object.values(mobileMrMixAudios)].forEach(a=>{
+     a.playsInline=true;
+     a.preload="none";
+   });
+ }else{
+   // 모바일은 필요한 조합 파일만 playCurrent/reconcile에서 auto로 전환한다.
+   [...Object.values(songAudios),...Object.values(mobileMixAudios),
+    ...Object.values(mrAudios),...Object.values(mobileMrMixAudios)].forEach(a=>{
+     a.playsInline=true;
+     a.preload="metadata";
+   });
+ }
  audioUnlocked=true;
 }
 async function playCurrent(){
@@ -1208,7 +1226,12 @@ async function playCurrent(){
      if(Math.abs((a.currentTime||0)-t)>.08)try{a.currentTime=t}catch(e){}
      try{const p=a.play();if(p&&p.then)promises.push(p)}catch(e){}
    }else{
-     Object.entries(songAudios).forEach(([id,a])=>{setAudioRate(a,rate);if(Math.abs((a.currentTime||0)-t)>.08)try{a.currentTime=t}catch(e){};try{const p=a.play();if(p&&p.then)promises.push(p)}catch(e){}});
+     Object.entries(songAudios).forEach(([id,a])=>{
+       setAudioRate(a,rate);
+       if(a.readyState===0){try{a.load()}catch(e){}}
+       if(Math.abs((a.currentTime||0)-t)>.08)try{a.currentTime=t}catch(e){}
+       try{const p=a.play();if(p&&p.then)promises.push(p)}catch(e){}
+     });
    }
  }else{
    const t=globalTime();
@@ -1216,7 +1239,13 @@ async function playCurrent(){
      const [key,a,offset]=mobileMrSource();
      if(a){mobileMrCurrentKey=key;mobileMrCurrentAudio=a;mobileMrCurrentOffset=offset||0;a.preload="auto";setAudioRate(a,rate);setMobileMrVolume(a,key);const target=clamp(t+(offset||0),0,isFinite(a.duration)?a.duration:9999);if(Math.abs((a.currentTime||0)-target)>.08)try{a.currentTime=target}catch(e){};try{const p=a.play();if(p&&p.then)promises.push(p)}catch(e){}}
    }else{
-     Object.entries(mrAudios).forEach(([id,a])=>{setAudioRate(a,rate);const target=clamp(t+MR_OFFSETS[id],0,isFinite(a.duration)?a.duration:9999);if(Math.abs((a.currentTime||0)-target)>.08)try{a.currentTime=target}catch(e){};try{const p=a.play();if(p&&p.then)promises.push(p)}catch(e){}});
+     Object.entries(mrAudios).forEach(([id,a])=>{
+       setAudioRate(a,rate);
+       if(a.readyState===0){try{a.load()}catch(e){}}
+       const target=clamp(t+MR_OFFSETS[id],0,isFinite(a.duration)?a.duration:9999);
+       if(Math.abs((a.currentTime||0)-target)>.08)try{a.currentTime=target}catch(e){}
+       try{const p=a.play();if(p&&p.then)promises.push(p)}catch(e){}
+     });
    }
  }
  const r=await Promise.allSettled(promises),ok=r.some(x=>x.status==="fulfilled");
@@ -1594,7 +1623,7 @@ function init(){
  window.addEventListener("resize",()=>{if(!scoreReady)return;clearTimeout(resizeTimer);resizeTimer=setTimeout(renderScore,120)});
  setInterval(()=>{syncSongTracks();syncMrTracks()},isMobileAudioMode()?250:300);initScoreDrag();initScoreClickSeek();loopDisplay();updateAll();tick();
 }
-init(); 
+init();
 </script>
 </body>
 </html>
