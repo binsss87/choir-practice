@@ -1594,7 +1594,7 @@ function init(){
  window.addEventListener("resize",()=>{if(!scoreReady)return;clearTimeout(resizeTimer);resizeTimer=setTimeout(renderScore,120)});
  setInterval(()=>{syncSongTracks();syncMrTracks()},isMobileAudioMode()?250:300);initScoreDrag();initScoreClickSeek();loopDisplay();updateAll();tick();
 }
-init();
+init(); 
 </script>
 </body>
 </html>
